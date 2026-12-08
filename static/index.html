@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Effort Tracker</title>
+<style>
+:root{--bg:#f3f6f8;--fg:#17283d;--line:#b9c6d3;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101b29;--fg:#e6edf4;--line:#3b4d63;--bad:#ff8a80}}
+body{background:var(--bg);color:var(--fg);font:16px/1.5 Verdana,sans-serif;max-width:760px;margin:auto;padding:20px}
+form{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+input,select,button{font:inherit;padding:6px}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:8px;border-bottom:1px solid var(--line)}
+.bad{color:var(--bad);font-weight:bold}
+</style></head><body>
+<h1>Effort Tracker</h1>
+<h2>Add a client</h2>
+<form id="cf"><input name="name" placeholder="Client name" required>
+<input name="industry" placeholder="Industry" required><button>Add client</button></form>
+<h2>Add a task</h2>
+<form id="tf"><select name="client_id" required></select>
+<input name="title" placeholder="Task" required>
+<input name="estimated" type="number" step="any" min="0.1" placeholder="Estimated hours" required>
+<input name="actual" type="number" step="any" min="0" placeholder="Actual hours" required>
+<button>Add task</button></form>
+<p id="msg" role="status"></p>
+<p id="limits"></p>
+<div class="wrap"><table><thead><tr><th>Client</th><th>Task</th><th>Variance</th><th>Status</th></tr></thead><tbody></tbody></table></div>
+<script>
+const $ = s => document.querySelector(s);
+const get = u => fetch(u).then(r => r.json());
+async function load(){
+  const [clients, a] = await Promise.all([get('/clients'), get('/analytics')]);
+  $('select').replaceChildren(...clients.map(c => new Option(c.name, c.id)));
+  $('#limits').textContent = a.limits
+    ? `Mean ${a.limits.mean.toFixed(1)}%, limits ${a.limits.lcl.toFixed(1)}% to ${a.limits.ucl.toFixed(1)}%`
+    : 'Add at least two tasks to see control limits.';
+  $('tbody').replaceChildren(...a.tasks.map(t => {
+    const tr = document.createElement('tr');
+    for (const v of [t.client, t.title, t.variance.toFixed(1) + '%', t.outlier ? 'Outside limits' : 'Within limits'])
+      tr.insertCell().textContent = v;
+    if (t.outlier) tr.className = 'bad';
+    return tr;
+  }));
+}
+for (const [id, url] of [['#cf','/clients'], ['#tf','/tasks']])
+  $(id).onsubmit = async e => {
+    e.preventDefault();
+    const form = e.target;
+    const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(Object.fromEntries(new FormData(form)))});
+    $('#msg').textContent = r.ok ? 'Saved' : 'Not saved. Check the fields and try again.';
+    if (r.ok) { form.reset(); load(); }
+  };
+load();
+</script></body></html>
